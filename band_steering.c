@@ -21,20 +21,66 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
-static bool usteer_band_steering_whitelisted(const uint8_t *addr)
+
+struct usteer_band_steering_mac {
+    uint8_t addr[6];
+};
+
+static struct usteer_band_steering_mac *whitelist_cache;
+static size_t whitelist_cache_count;
+
+static int
+usteer_band_steering_mac_compare(const void *a, const void *b)
+{
+    const struct usteer_band_steering_mac *ma = a;
+    const struct usteer_band_steering_mac *mb = b;
+
+    return memcmp(ma->addr, mb->addr, 6);
+}
+
+static bool
+usteer_band_steering_parse_mac(const char *str, uint8_t addr[6])
+{
+    unsigned int mac[6];
+    char extra;
+    int i;
+
+    if (sscanf(str, "%2x:%2x:%2x:%2x:%2x:%2x%c",
+               &mac[0], &mac[1], &mac[2],
+               &mac[3], &mac[4], &mac[5],
+               &extra) != 6)
+        return false;
+
+    for (i = 0; i < 6; i++) {
+    if (mac[i] > 255)
+        return false;
+
+    addr[i] = (uint8_t)mac[i];
+	}
+
+    return true;
+}
+
+void
+usteer_band_steering_whitelist_refresh(void)
 {
     struct uci_context *ctx;
     struct uci_package *pkg = NULL;
     struct uci_element *e, *item;
     struct uci_section *s;
     struct uci_option *opt;
-    unsigned int mac[6];
-    bool found = false;
-    int i;
+    struct usteer_band_steering_mac *new_cache = NULL;
+    struct usteer_band_steering_mac *tmp;
+    size_t new_count = 0;
+    size_t unique_count = 0;
+    size_t i;
+    const char *device;
+    const char *mode;
+    const char *macfilter;
 
     ctx = uci_alloc_context();
     if (!ctx)
-        return false;
+        return;
 
     if (uci_load(ctx, "wireless", &pkg))
         goto out;
@@ -45,43 +91,85 @@ static bool usteer_band_steering_whitelisted(const uint8_t *addr)
         if (strcmp(s->type, "wifi-iface"))
             continue;
 
-        if (strcmp(uci_lookup_option_string(ctx, s, "device") ?: "", "radio1"))
+        device = uci_lookup_option_string(ctx, s, "device");
+        mode = uci_lookup_option_string(ctx, s, "mode");
+        macfilter = uci_lookup_option_string(ctx, s, "macfilter");
+
+        if (!device || strcmp(device, "radio1"))
             continue;
 
-        if (strcmp(uci_lookup_option_string(ctx, s, "mode") ?: "", "ap"))
+        if (!mode || strcmp(mode, "ap"))
             continue;
 
-        if (strcmp(uci_lookup_option_string(ctx, s, "macfilter") ?: "", "allow"))
+        if (!macfilter || strcmp(macfilter, "allow"))
             continue;
 
         opt = uci_lookup_option(ctx, s, "maclist");
-        if (!opt)
+        if (!opt || opt->type != UCI_TYPE_LIST)
             continue;
 
-        if (opt->type == UCI_TYPE_LIST) {
-            uci_foreach_element(&opt->v.list, item) {
-                if (sscanf(item->name,
-                    "%2x:%2x:%2x:%2x:%2x:%2x",
-                    &mac[0], &mac[1], &mac[2],
-                    &mac[3], &mac[4], &mac[5]) != 6)
-                    continue;
+        uci_foreach_element(&opt->v.list, item) {
+            tmp = realloc(new_cache,
+                          (new_count + 1) * sizeof(*new_cache));
+            if (!tmp)
+                goto out;
 
-                for (i = 0; i < 6; i++)
-                    if (mac[i] != addr[i])
-                        break;
+            new_cache = tmp;
 
-                if (i == 6) {
-                    found = true;
-                    goto out;
-                }
-            }
+            if (!usteer_band_steering_parse_mac(
+                    item->name, new_cache[new_count].addr))
+                continue;
+
+            new_count++;
         }
     }
 
+    if (new_count)
+        qsort(new_cache, new_count, sizeof(*new_cache),
+              usteer_band_steering_mac_compare);
+
+    for (i = 0; i < new_count; i++) {
+        if (unique_count &&
+            !memcmp(new_cache[unique_count - 1].addr,
+                    new_cache[i].addr, 6))
+            continue;
+
+        if (unique_count != i)
+            new_cache[unique_count] = new_cache[i];
+
+        unique_count++;
+    }
+
+    new_count = unique_count;
+
+    if (new_count != whitelist_cache_count ||
+        (new_count &&
+         memcmp(new_cache, whitelist_cache,
+                new_count * sizeof(*new_cache)))) {
+        free(whitelist_cache);
+        whitelist_cache = new_cache;
+        whitelist_cache_count = new_count;
+        new_cache = NULL;
+    }
+
 out:
+    free(new_cache);
     uci_free_context(ctx);
-    return found;
 }
+
+static bool
+usteer_band_steering_whitelisted(const uint8_t *addr)
+{
+    size_t i;
+
+    for (i = 0; i < whitelist_cache_count; i++) {
+        if (!memcmp(whitelist_cache[i].addr, addr, 6))
+            return true;
+    }
+
+    return false;
+}
+    
 void usteer_band_steering_sta_update(struct sta_info *si)
 {
 	if (si->connected == STA_NOT_CONNECTED) {

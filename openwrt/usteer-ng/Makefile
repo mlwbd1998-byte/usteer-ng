@@ -41,7 +41,7 @@ $(info ========================================)
 PKG_MAINTAINER:=Nils Hendrik Rottgardt <n.rottgardt@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
 
-PKG_BUILD_DEPENDS:=libpcap
+PKG_BUILD_DEPENDS:=libpcap libuci
 PKG_BUILD_PARALLEL:=1
 
 PKG_FILE_DEPENDS:=$(CURDIR)/../..
@@ -59,7 +59,7 @@ define Package/usteer-ng
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=Wireless
-  DEPENDS:=+libubox +libubus +libblobmsg-json +libnl-tiny
+  DEPENDS:=+libubox +libubus +libblobmsg-json +libnl-tiny +libuci
   TITLE:=Usteer - Next Generation OpenWrt AP roaming assist daemon
   PROVIDES:=usteer $(PKG_NAME)
   REPLACES:=usteer

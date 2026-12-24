@@ -21,6 +21,7 @@
 #include <sys/socket.h>
 #include <net/ethernet.h>
 #include <stdlib.h>
+#include <string.h>
 #ifdef linux
 #include <netinet/ether.h>
 #endif
@@ -811,7 +812,61 @@ void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code)
 	si->roam_kick = current_time;
 }
 
+enum {
+    USTEER_HOSTAPD_EVENT_PATH,
+    __USTEER_HOSTAPD_EVENT_MAX,
+};
+
+static const struct blobmsg_policy usteer_hostapd_event_policy[] = {
+    [USTEER_HOSTAPD_EVENT_PATH] = {
+        .name = "path",
+        .type = BLOBMSG_TYPE_STRING,
+    },
+};
+
+static void
+usteer_ubus_hostapd_event(struct ubus_context *ctx,
+                          struct ubus_event_handler *ev,
+                          const char *type,
+                          struct blob_attr *msg)
+{
+    struct blob_attr *tb[__USTEER_HOSTAPD_EVENT_MAX];
+    const char *path;
+
+    blobmsg_parse(usteer_hostapd_event_policy,
+                  __USTEER_HOSTAPD_EVENT_MAX,
+                  tb, blob_data(msg), blob_len(msg));
+
+    if (!tb[USTEER_HOSTAPD_EVENT_PATH])
+        return;
+
+    path = blobmsg_get_string(tb[USTEER_HOSTAPD_EVENT_PATH]);
+
+    if (strncmp(path, "hostapd.phy1-", 13))
+        return;
+
+    usteer_band_steering_whitelist_refresh();
+}
+
+static struct ubus_event_handler usteer_hostapd_add_handler = {
+    .cb = usteer_ubus_hostapd_event,
+};
+
+static struct ubus_event_handler usteer_hostapd_remove_handler = {
+    .cb = usteer_ubus_hostapd_event,
+};
+
 void usteer_ubus_init(struct ubus_context *ctx)
 {
-	ubus_add_object(ctx, &usteer_obj);
+    ubus_add_object(ctx, &usteer_obj);
+
+    usteer_band_steering_whitelist_refresh();
+
+    ubus_register_event_handler(ctx,
+                                &usteer_hostapd_add_handler,
+                                "ubus.object.add");
+
+    ubus_register_event_handler(ctx,
+                                &usteer_hostapd_remove_handler,
+                                "ubus.object.remove");
 }

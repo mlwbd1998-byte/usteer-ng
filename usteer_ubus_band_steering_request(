@@ -722,6 +722,7 @@ int usteer_ubus_bss_transition_request(struct sta_info *si,
 	return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
 }
 
+
 int usteer_ubus_band_steering_request(struct sta_info *si,
                                       uint8_t dialog_token,
                                       bool disassoc_imminent,
@@ -732,6 +733,7 @@ int usteer_ubus_band_steering_request(struct sta_info *si,
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 	struct usteer_node *node;
 	void *c;
+	bool neighbor_added = false;
 
 	blob_buf_init(&b, 0);
 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
@@ -749,17 +751,34 @@ int usteer_ubus_band_steering_request(struct sta_info *si,
 	for_each_local_node(node) {
 		if (!usteer_band_steering_is_target(ln, node))
 			continue;
-	
-		usteer_add_nr_entry(si->node, node);
-		MSG(DEBUG, "band steering station " MAC_ADDR_FMT " adding neighbor " MAC_ADDR_FMT " (%s)\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(node->bssid), usteer_node_name(node));
+
+		if (!usteer_add_nr_entry(si->node, node))
+			continue;
+
+		neighbor_added = true;
+
+		MSG(DEBUG, "band steering station " MAC_ADDR_FMT
+		    " adding neighbor " MAC_ADDR_FMT " (%s)\n",
+		    MAC_ADDR_DATA(si->sta->addr),
+		    MAC_ADDR_DATA(node->bssid),
+		    usteer_node_name(node));
 	}
 	blobmsg_close_array(&b, c);
-	if (sizeof(si->node) > 0) {
-		MSG(VERBOSE, "band steering station " MAC_ADDR_FMT " disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
-		return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
-	} else
-		MSG(VERBOSE, "band steering no targets found for station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
+
+	if (!neighbor_added) {
+		MSG(VERBOSE, "band steering no targets found for station "
+		    MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
+		return -1;
+	}
+
+	MSG(VERBOSE, "band steering station " MAC_ADDR_FMT
+	    " disassociation timer %u, signal %d\n",
+	    MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
+
+	return ubus_invoke(ubus_ctx, ln->obj_id,
+			   "bss_transition_request", b.head, NULL, 0, 100);
 }
+
 
 int usteer_ubus_trigger_link_measurement(struct sta_info *si)
 {

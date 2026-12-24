@@ -889,4 +889,3 @@ void usteer_ubus_init(struct ubus_context *ctx)
                                 &usteer_hostapd_remove_handler,
                                 "ubus.object.remove");
 }
-

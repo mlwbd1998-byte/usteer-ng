@@ -37,8 +37,9 @@ FIND_LIBRARY(libjson NAMES json-c json)
 ADD_EXECUTABLE(usteerd ${SOURCES})
 ADD_EXECUTABLE(fakeap fakeap.c timeout.c)
 
-TARGET_LINK_LIBRARIES(usteerd ubox ubus blobmsg_json
-			${LIBS_EXTRA} ${libjson} ${NL_LIBS})
+TARGET_LINK_LIBRARIES(usteerd ubox ubus blobmsg_json uci
+
+${LIBS_EXTRA} ${libjson} ${NL_LIBS})
 TARGET_LINK_LIBRARIES(fakeap ubox ubus)
 
 ADD_EXECUTABLE(ap-monitor monitor.c parse.c)

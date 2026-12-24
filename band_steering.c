@@ -17,7 +17,71 @@
 
 #include "usteer.h"
 #include "node.h"
+#include <uci.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+static bool usteer_band_steering_whitelisted(const uint8_t *addr)
+{
+    struct uci_context *ctx;
+    struct uci_package *pkg = NULL;
+    struct uci_element *e, *item;
+    struct uci_section *s;
+    struct uci_option *opt;
+    unsigned int mac[6];
+    bool found = false;
+    int i;
 
+    ctx = uci_alloc_context();
+    if (!ctx)
+        return false;
+
+    if (uci_load(ctx, "wireless", &pkg))
+        goto out;
+
+    uci_foreach_element(&pkg->sections, e) {
+        s = uci_to_section(e);
+
+        if (strcmp(s->type, "wifi-iface"))
+            continue;
+
+        if (strcmp(uci_lookup_option_string(ctx, s, "device") ?: "", "radio1"))
+            continue;
+
+        if (strcmp(uci_lookup_option_string(ctx, s, "mode") ?: "", "ap"))
+            continue;
+
+        if (strcmp(uci_lookup_option_string(ctx, s, "macfilter") ?: "", "allow"))
+            continue;
+
+        opt = uci_lookup_option(ctx, s, "maclist");
+        if (!opt)
+            continue;
+
+        if (opt->type == UCI_TYPE_LIST) {
+            uci_foreach_element(&opt->v.list, item) {
+                if (sscanf(item->name,
+                    "%2x:%2x:%2x:%2x:%2x:%2x",
+                    &mac[0], &mac[1], &mac[2],
+                    &mac[3], &mac[4], &mac[5]) != 6)
+                    continue;
+
+                for (i = 0; i < 6; i++)
+                    if (mac[i] != addr[i])
+                        break;
+
+                if (i == 6) {
+                    found = true;
+                    goto out;
+                }
+            }
+        }
+    }
+
+out:
+    uci_free_context(ctx);
+    return found;
+}
 void usteer_band_steering_sta_update(struct sta_info *si)
 {
 	if (si->connected == STA_NOT_CONNECTED) {
@@ -28,8 +92,9 @@ void usteer_band_steering_sta_update(struct sta_info *si)
 	}
 	if (si->node->freq >= 4000)
 		return;
-	if (!si->sta->seen_5ghz)
-		return;
+	if (!si->sta->seen_5ghz &&
+    !usteer_band_steering_whitelisted(si->sta->addr))
+    return;
 
 	if (config.band_steering_signal_threshold)
 	{
@@ -112,8 +177,9 @@ void usteer_band_steering_perform_steer(struct usteer_local_node *ln)
 
 	list_for_each_entry(si, &ln->node.sta_info, node_list) {
 		/* Check if client supports 5Ghz */
-		if (!si->sta->seen_5ghz)
-			continue;
+		if (!si->sta->seen_5ghz &&
+    !usteer_band_steering_whitelisted(si->sta->addr))
+    continue;
 
 		/* Check if client is eligable to be steerd */
 		if (!usteer_policy_can_perform_roam(si))

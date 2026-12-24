@@ -366,6 +366,7 @@ void usteer_policy_sta_cleanup(struct sta *sta);
 
 void usteer_band_steering_perform_steer(struct usteer_local_node *ln);
 void usteer_band_steering_sta_update(struct sta_info *si);
+void usteer_band_steering_whitelist_refresh(void);
 bool usteer_band_steering_is_target(struct usteer_local_node *ln, struct usteer_node *node);
 
 void usteer_ubus_init(struct ubus_context *ctx);

@@ -19,7 +19,11 @@ jobs:
       - name: Checkout build script
         uses: actions/checkout@v4
       - name: Prepare artifact directory
-        run: mkdir -p "$GITHUB_WORKSPACE/bin"
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          # The SDK runs as its unprivileged builder user. The mounted output
+          # directory must be writable by that user.
+          chmod 0777 "$GITHUB_WORKSPACE/bin"
       - name: Build in official Filogic SDK
         run: |
           docker run --rm \

@@ -47,26 +47,40 @@ echo "$RECIPE_URL"
 echo "=== MT76 source selected ==="
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Makefile"
 
-make defconfig >/dev/null
-# Build matching mac80211 backports first. This generates the headers required
-# by the MT76 recipe and makes kmod-mac80211 available in the package graph.
-for package in kmod-cfg80211 kmod-mac80211; do
-  sed -i "/^CONFIG_PACKAGE_${package}=/d" .config
-  echo "CONFIG_PACKAGE_${package}=m" >> .config
-done
-make defconfig >/dev/null
-
-echo "=== Selected mac80211 prerequisite packages ==="
-grep -E '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=' .config
+# Prepare (download, unpack and apply OpenWrt 25.12 patches) the matching
+# backports source, but do not compile the entire mac80211 kernel package.
+# MT76 needs only the exported development headers from Build/InstallDev.
+echo "=== Preparing matching mac80211 backports source ==="
 make package/kernel/mac80211/download
-make package/kernel/mac80211/compile -j"$(nproc)" V=s
+make package/kernel/mac80211/prepare
+
+BACKPORTS_DIR="$(find build_dir -type d -name 'backports-6.18.67' -print -quit)"
+[ -n "$BACKPORTS_DIR" ] || {
+    echo "ERROR: prepared mac80211 backports source directory was not found"
+    exit 1
+}
+MAC80211_STAGE="$(find staging_dir -maxdepth 2 -type d -name 'usr' -print -quit)"
+[ -n "$MAC80211_STAGE" ] || {
+    echo "ERROR: target staging usr directory was not found"
+    exit 1
+}
+mkdir -p "$MAC80211_STAGE/include/mac80211" \
+         "$MAC80211_STAGE/include/mac80211-backport" \
+         "$MAC80211_STAGE/include/mac80211/ath" \
+         "$MAC80211_STAGE/include/net/mac80211"
+cp -a "$BACKPORTS_DIR"/net/mac80211/*.h "$MAC80211_STAGE/include/mac80211/"
+cp -a "$BACKPORTS_DIR"/include/* "$MAC80211_STAGE/include/mac80211/"
+cp -a "$BACKPORTS_DIR"/backport-include/* "$MAC80211_STAGE/include/mac80211-backport/"
+cp -a "$BACKPORTS_DIR"/net/mac80211/rate.h "$MAC80211_STAGE/include/net/mac80211/"
+cp -a "$BACKPORTS_DIR"/drivers/net/wireless/ath/*.h "$MAC80211_STAGE/include/mac80211/ath/"
+rm -f "$MAC80211_STAGE/include/mac80211-backport/linux/module.h"
 
 MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
 [ -n "$MAC80211_HEADERS" ] || {
     echo "ERROR: mac80211 backports headers were not staged"
     exit 1
 }
-echo "=== mac80211 headers ready ==="
+echo "=== mac80211 headers staged without compiling kernel modules ==="
 echo "$MAC80211_HEADERS"
 
 for package in \

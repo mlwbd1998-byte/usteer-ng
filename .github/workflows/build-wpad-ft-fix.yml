@@ -1,0 +1,45 @@
+name: Build patched wpad-mbedtls (OpenWrt 25.12.7)
+
+on:
+  push:
+    branches:
+      - build/wpad-ft-fix
+    paths:
+      - .github/workflows/build-wpad-ft-fix.yml
+      - build-ft-fix.sh
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build script
+        uses: actions/checkout@v4
+
+      - name: Prepare artifact directory
+        run: mkdir -p "$GITHUB_WORKSPACE/bin"
+
+      - name: Build in official Filogic SDK
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/work \
+            -v "$GITHUB_WORKSPACE/bin":/builder/bin \
+            -e VARIANT=wpad-mbedtls \
+            openwrt/sdk:mediatek-filogic-25.12.7 \
+            sh /work/build-ft-fix.sh
+
+      - name: Show built APKs
+        run: |
+          find bin/packages -type f -name '*.apk' -print
+          test -n "$(find bin/packages -type f -name 'wpad-mbedtls-*.apk' -print -quit)"
+
+      - name: Upload patched wpad and matching hostapd-common
+        uses: actions/upload-artifact@v4
+        with:
+          name: imou-hx21-wpad-mbedtls-25.12.7
+          retention-days: 14
+          path: |
+            bin/packages/aarch64_cortex-a53/base/wpad-mbedtls-*.apk
+            bin/packages/aarch64_cortex-a53/base/hostapd-common-*.apk

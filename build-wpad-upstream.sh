@@ -40,3 +40,5 @@ echo "=== Built packages ==="
 find bin/packages -type f \( -name 'wpad-mbedtls-*.apk' -o -name 'hostapd-common-*.apk' \) -print
 test -n "$(find bin/packages -type f -name 'wpad-mbedtls-*.apk' -print -quit)"
 test -n "$(find bin/packages -type f -name 'hostapd-common-*.apk' -print -quit)"
+
+# Trigger a fresh build after adding the upstream-only workflow.

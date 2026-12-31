@@ -27,10 +27,14 @@ sed -i \
 
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$D/Makefile"
 
+# Generate a non-interactive SDK configuration before any package target.
+# Without this, the SDK may fall back to menuconfig and fail in CI with
+# "Error opening terminal: unknown".
+make defconfig >/dev/null
+
 # OpenWrt 25.12 carries this security fix as a backport because its
-# packaged hostapd source predates it. The newer upstream snapshot may
-# already contain the exact bounds check. Verify the source before
-# removing the now-redundant backport; never silently drop the fix.
+# packaged hostapd source predates it. Verify the newer upstream source
+# before removing the now-redundant backport.
 make package/hostapd/download
 SRC_ARCHIVE="dl/hostapd-2026.08.07~831364bf.tar.zst"
 [ -f "$SRC_ARCHIVE" ] || { echo "Expected upstream hostapd source archive not found"; exit 1; }
@@ -48,7 +52,6 @@ else
     exit 1
 fi
 
-make defconfig >/dev/null
 sed -i '/^CONFIG_PACKAGE_wpad-mbedtls=/d' .config
 echo 'CONFIG_PACKAGE_wpad-mbedtls=m' >> .config
 make defconfig >/dev/null
@@ -61,5 +64,3 @@ echo "=== Built packages ==="
 find bin/packages -type f \( -name 'wpad-mbedtls-*.apk' -o -name 'hostapd-common-*.apk' \) -print
 test -n "$(find bin/packages -type f -name 'wpad-mbedtls-*.apk' -print -quit)"
 test -n "$(find bin/packages -type f -name 'hostapd-common-*.apk' -print -quit)"
-
-# Trigger a fresh build after adding the upstream-only workflow.

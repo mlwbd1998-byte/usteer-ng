@@ -53,26 +53,11 @@ grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Make
 echo "=== Generating non-interactive SDK configuration ==="
 make defconfig >/dev/null
 
-# Use OpenWrt's own mac80211 package compile/install-dev path. Prepare alone
-# does not generate backport/autoconf.h; Build/Compile runs allnoconfig and
-# Build/InstallDev stages the complete, correctly laid-out header tree.
-# Ensure no mac80211/cfg80211 kernel modules are selected, so this only builds
-# the header export and does not compile or replace the router's Wi-Fi driver.
-# Prevent mac80211/cfg80211 kernel-module compilation in this helper step.
-# Their Build/InstallDev headers are exported by the package recipe independently
-# of the kernel-module selection; keep both unset before invoking defconfig.
-# The SDK enables every kernel module by default in ALL_KMODS mode.
-# Disable that mode first; otherwise defconfig reselects cfg80211/mac80211.
-sed -i '/^CONFIG_ALL_KMODS=/d; /^CONFIG_PACKAGE_kmod-cfg80211=/d; /^CONFIG_PACKAGE_kmod-mac80211=/d' .config
-printf '%s\n' 'CONFIG_ALL_KMODS=n' 'CONFIG_PACKAGE_kmod-cfg80211=n' 'CONFIG_PACKAGE_kmod-mac80211=n' >> .config
-make defconfig >/dev/null
-
-if grep -Eq '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=[ym]$' .config; then
-    echo "ERROR: cfg80211/mac80211 kernel modules remain selected after defconfig"
-    grep -E '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=' .config
-    exit 1
-fi
-
+# Use OpenWrt's normal mac80211 package build path. The SDK selects
+# cfg80211/mac80211 as module dependencies by default; allow those matching
+# ABI build dependencies rather than trying to override SDK package defaults.
+# These packages are built in the disposable SDK only and are not installed
+# on the router.
 echo "=== Generating mac80211 backports development headers (without kernel modules) ==="
 make package/kernel/mac80211/download
 make package/kernel/mac80211/compile V=s

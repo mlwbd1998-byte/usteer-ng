@@ -47,6 +47,12 @@ echo "$RECIPE_URL"
 echo "=== MT76 source selected ==="
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Makefile"
 
+# The SDK can fall back to interactive menuconfig when package recipes
+# change its configuration dependencies. Generate the complete non-interactive
+# SDK configuration first, before any package download/prepare target.
+echo "=== Generating non-interactive SDK configuration ==="
+make defconfig >/dev/null
+
 # Prepare (download, unpack and apply OpenWrt 25.12 patches) the matching
 # backports source, but do not compile the entire mac80211 kernel package.
 # MT76 needs only the exported development headers from Build/InstallDev.

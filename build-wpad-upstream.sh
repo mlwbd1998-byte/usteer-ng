@@ -45,10 +45,26 @@ EHT_SRC="$(find "$TMP_SRC" -path '*/src/ap/ieee802_11_eht.c' -print -quit)"
 [ -n "$EHT_SRC" ] || { echo "Could not locate upstream ieee802_11_eht.c"; exit 1; }
 if grep -Fq 'link_id >= MAX_NUM_MLD_LINKS' "$EHT_SRC" &&
    grep -Fq 'Invalid Link ID in Per-STA Profile subelement' "$EHT_SRC"; then
-    echo "Verified: upstream hostapd already contains the Link ID bounds-check fix."
+    echo "Verified: upstream hostapd already contains the AP MLD Link ID bounds-check fix."
     rm -f "$D/patches/001-AP-MLD-Fix-link-ID-validation-in-Basic-MLE-parsing.patch"
 else
-    echo "ERROR: upstream source does not contain the required Link ID bounds check; refusing to omit the security patch."
+    echo "ERROR: upstream source lacks the AP MLD Link ID bounds check; refusing to omit the security patch."
+    exit 1
+fi
+
+# The 25.12 branch also backports a separate supplicant-side bounds check.
+# The newer upstream snapshot may already contain it; verify the exact guard
+# and diagnostic before removing that backport, otherwise keep the patch and
+# let the build fail safely rather than dropping a security fix.
+BSS_SRC="$(find "$TMP_SRC" -path '*/wpa_supplicant/bss.c' -print -quit)"
+[ -n "$BSS_SRC" ] || { echo "Could not locate upstream wpa_supplicant/bss.c"; exit 1; }
+if grep -Fq 'link_id >= MAX_NUM_MLD_LINKS' "$BSS_SRC" &&
+   grep -Fq 'Invalid link ID %u in Basic MLE' "$BSS_SRC" &&
+   grep -Fq 'goto out;' "$BSS_SRC"; then
+    echo "Verified: upstream supplicant already contains the Basic MLE Link ID bounds-check fix."
+    rm -f "$D/patches/002-BSS-Add-bounds-check-for-link_id-in-Basic-MLE-parsing.patch"
+else
+    echo "ERROR: upstream supplicant lacks the exact Basic MLE Link ID bounds check; refusing to omit the security patch."
     exit 1
 fi
 

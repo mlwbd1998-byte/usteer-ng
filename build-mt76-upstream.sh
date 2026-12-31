@@ -4,8 +4,16 @@
 set -eu
 
 PKG_DIR="package/kernel/mt76"
-[ -f "$PKG_DIR/Makefile" ] || {
-    echo "ERROR: $PKG_DIR/Makefile is missing from this SDK"
+mkdir -p "$PKG_DIR"
+
+# SDK images omit some source package recipes. Restore the matching 25.12
+# packaging recipe (not the newer main-branch recipe), then point it at the
+# selected upstream MT76 source snapshot. This keeps OpenWrt build integration
+# aligned with the SDK's 25.12 kernel/mac80211-backports environment.
+RECIPE_URL="https://raw.githubusercontent.com/openwrt/openwrt/openwrt-25.12/package/kernel/mt76/Makefile"
+wget -qO "$PKG_DIR/Makefile" "$RECIPE_URL"
+[ -s "$PKG_DIR/Makefile" ] || {
+    echo "ERROR: failed to retrieve the OpenWrt 25.12 MT76 package recipe"
     exit 1
 }
 
@@ -17,6 +25,8 @@ sed -i \
   -e 's/^PKG_MIRROR_HASH:=.*/PKG_MIRROR_HASH:=0d3830403a1e03c10671eedf0cce4ad17f71132f69377de5bc839f2c2fea5e21/' \
   "$PKG_DIR/Makefile"
 
+echo "=== MT76 package recipe ==="
+echo "$RECIPE_URL"
 echo "=== MT76 source selected ==="
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Makefile"
 

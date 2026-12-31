@@ -53,41 +53,28 @@ grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Make
 echo "=== Generating non-interactive SDK configuration ==="
 make defconfig >/dev/null
 
-# Prepare (download, unpack and apply OpenWrt 25.12 patches) the matching
-# backports source, but do not compile the entire mac80211 kernel package.
-# MT76 needs only the exported development headers from Build/InstallDev.
-echo "=== Preparing matching mac80211 backports source ==="
-make package/kernel/mac80211/download
-make package/kernel/mac80211/prepare
+# Use OpenWrt's own mac80211 package compile/install-dev path. Prepare alone
+# does not generate backport/autoconf.h; Build/Compile runs allnoconfig and
+# Build/InstallDev stages the complete, correctly laid-out header tree.
+# Ensure no mac80211/cfg80211 kernel modules are selected, so this only builds
+# the header export and does not compile or replace the router's Wi-Fi driver.
+if grep -Eq '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=[ym]$' .config; then
+    echo "ERROR: SDK config unexpectedly selects cfg80211/mac80211 kernel modules"
+    exit 1
+fi
 
-BACKPORTS_DIR="$(find build_dir -type d -name 'backports-*' -print -quit)"
-[ -n "$BACKPORTS_DIR" ] || {
-    echo "ERROR: prepared mac80211 backports source directory was not found"
-    exit 1
-}
-MAC80211_STAGE="$(find staging_dir -maxdepth 2 -type d -name 'usr' -print -quit)"
-[ -n "$MAC80211_STAGE" ] || {
-    echo "ERROR: target staging usr directory was not found"
-    exit 1
-}
-mkdir -p "$MAC80211_STAGE/include/mac80211" \
-         "$MAC80211_STAGE/include/mac80211-backport" \
-         "$MAC80211_STAGE/include/mac80211/ath" \
-         "$MAC80211_STAGE/include/net/mac80211"
-cp -a "$BACKPORTS_DIR"/net/mac80211/*.h "$MAC80211_STAGE/include/mac80211/"
-cp -a "$BACKPORTS_DIR"/include/* "$MAC80211_STAGE/include/mac80211/"
-cp -a "$BACKPORTS_DIR"/backport-include/* "$MAC80211_STAGE/include/mac80211-backport/"
-cp -a "$BACKPORTS_DIR"/net/mac80211/rate.h "$MAC80211_STAGE/include/net/mac80211/"
-cp -a "$BACKPORTS_DIR"/drivers/net/wireless/ath/*.h "$MAC80211_STAGE/include/mac80211/ath/"
-rm -f "$MAC80211_STAGE/include/mac80211-backport/linux/module.h"
+echo "=== Generating mac80211 backports development headers ==="
+make package/kernel/mac80211/download
+make package/kernel/mac80211/compile V=s
 
 MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
 [ -n "$MAC80211_HEADERS" ] || {
-    echo "ERROR: mac80211 backports headers were not staged"
+    echo "ERROR: OpenWrt mac80211 Build/InstallDev did not stage backport/autoconf.h"
+    echo "=== Available backport autoconf headers ==="
+    find staging_dir -iname '*autoconf.h' -print | head -50
     exit 1
 }
-echo "=== mac80211 headers staged without compiling kernel modules ==="
-echo "Prepared source: $BACKPORTS_DIR"
+echo "=== OpenWrt mac80211 development headers staged ==="
 echo "$MAC80211_HEADERS"
 
 for package in \

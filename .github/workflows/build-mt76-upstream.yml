@@ -1,0 +1,47 @@
+name: Build newer MT76 driver and MT7981 firmware (OpenWrt 25.12.7)
+
+on:
+  push:
+    branches:
+      - development
+    paths:
+      - .github/workflows/build-mt76-upstream.yml
+      - build-mt76-upstream.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare artifact directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          chmod 0777 "$GITHUB_WORKSPACE/bin"
+      - name: Build newer MT76 packages against OpenWrt 25.12.7 kernel ABI
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/work \
+            -v "$GITHUB_WORKSPACE/bin":/builder/bin \
+            openwrt/sdk:mediatek-filogic-25.12.7 \
+            sh /work/build-mt76-upstream.sh
+      - name: Verify package set
+        run: |
+          find bin/packages -type f -name 'kmod-*.apk' -print
+          for package in mt76-core mt76-connac mt7915e mt7981-firmware; do
+            test -n "$(find bin/packages -type f -name "kmod-$package-*.apk" -print -quit)"
+          done
+      - name: Upload MT7981 driver and firmware packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: cudy-wr3000s-mt76-upstream-2026-12-17-openwrt-25.12.7
+          retention-days: 14
+          path: |
+            bin/packages/aarch64_cortex-a53/base/kmod-mt76-core-*.apk
+            bin/packages/aarch64_cortex-a53/base/kmod-mt76-connac-*.apk
+            bin/packages/aarch64_cortex-a53/base/kmod-mt7915e-*.apk
+            bin/packages/aarch64_cortex-a53/base/kmod-mt7981-firmware-*.apk

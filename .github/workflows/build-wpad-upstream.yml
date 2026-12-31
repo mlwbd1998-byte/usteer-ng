@@ -1,0 +1,45 @@
+name: Build newer upstream wpad-mbedtls (OpenWrt 25.12.7)
+
+on:
+  push:
+    branches:
+      - development
+    paths:
+      - .github/workflows/build-wpad-upstream.yml
+      - build-wpad-upstream.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare artifact directory
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          chmod 0777 "$GITHUB_WORKSPACE/bin"
+      - name: Build upstream hostapd 2.12 snapshot in OpenWrt 25.12.7 SDK
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/work \
+            -v "$GITHUB_WORKSPACE/bin":/builder/bin \
+            -e VARIANT=wpad-mbedtls \
+            openwrt/sdk:mediatek-filogic-25.12.7 \
+            sh /work/build-wpad-upstream.sh
+      - name: Verify matching packages
+        run: |
+          find bin/packages -type f \( -name 'wpad-mbedtls-*.apk' -o -name 'hostapd-common-*.apk' \) -print
+          test -n "$(find bin/packages -type f -name 'wpad-mbedtls-*.apk' -print -quit)"
+          test -n "$(find bin/packages -type f -name 'hostapd-common-*.apk' -print -quit)"
+      - name: Upload test packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: cudy-wpad-mbedtls-upstream-2.12-openwrt-25.12.7
+          retention-days: 14
+          path: |
+            bin/packages/aarch64_cortex-a53/base/wpad-mbedtls-*.apk
+            bin/packages/aarch64_cortex-a53/base/hostapd-common-*.apk

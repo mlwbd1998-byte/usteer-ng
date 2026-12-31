@@ -27,6 +27,27 @@ sed -i \
 
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$D/Makefile"
 
+# OpenWrt 25.12 carries this security fix as a backport because its
+# packaged hostapd source predates it. The newer upstream snapshot may
+# already contain the exact bounds check. Verify the source before
+# removing the now-redundant backport; never silently drop the fix.
+make package/hostapd/download
+SRC_ARCHIVE="dl/hostapd-2026.08.07~831364bf.tar.zst"
+[ -f "$SRC_ARCHIVE" ] || { echo "Expected upstream hostapd source archive not found"; exit 1; }
+TMP_SRC="$(mktemp -d)"
+trap 'rm -rf "$TMP_SRC"' EXIT
+zstd -dc "$SRC_ARCHIVE" | tar -xf - -C "$TMP_SRC"
+EHT_SRC="$(find "$TMP_SRC" -path '*/src/ap/ieee802_11_eht.c' -print -quit)"
+[ -n "$EHT_SRC" ] || { echo "Could not locate upstream ieee802_11_eht.c"; exit 1; }
+if grep -Fq 'link_id >= MAX_NUM_MLD_LINKS' "$EHT_SRC" &&
+   grep -Fq 'Invalid Link ID in Per-STA Profile subelement' "$EHT_SRC"; then
+    echo "Verified: upstream hostapd already contains the Link ID bounds-check fix."
+    rm -f "$D/patches/001-AP-MLD-Fix-link-ID-validation-in-Basic-MLE-parsing.patch"
+else
+    echo "ERROR: upstream source does not contain the required Link ID bounds check; refusing to omit the security patch."
+    exit 1
+fi
+
 make defconfig >/dev/null
 sed -i '/^CONFIG_PACKAGE_wpad-mbedtls=/d' .config
 echo 'CONFIG_PACKAGE_wpad-mbedtls=m' >> .config

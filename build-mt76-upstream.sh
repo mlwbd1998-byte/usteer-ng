@@ -62,10 +62,18 @@ make defconfig >/dev/null
 # Their Build/InstallDev headers are exported by the package recipe independently
 # of the kernel-module selection; keep both unset before invoking defconfig.
 sed -i '/^CONFIG_PACKAGE_kmod-cfg80211=/d; /^CONFIG_PACKAGE_kmod-mac80211=/d' .config
-printf '%s\\n' 'CONFIG_PACKAGE_kmod-cfg80211=n' 'CONFIG_PACKAGE_kmod-mac80211=n' >> .config
+printf '%s\n' 'CONFIG_PACKAGE_kmod-cfg80211=n' 'CONFIG_PACKAGE_kmod-mac80211=n' >> .config
 make defconfig >/dev/null
 
-if grep -Eq '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=[ym]
+if grep -Eq '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=[ym]$' .config; then
+    echo "ERROR: cfg80211/mac80211 kernel modules remain selected after defconfig"
+    grep -E '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=' .config
+    exit 1
+fi
+
+echo "=== Generating mac80211 backports development headers (without kernel modules) ==="
+make package/kernel/mac80211/download
+make package/kernel/mac80211/compile V=s
 MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
 [ -n "$MAC80211_HEADERS" ] || {
     echo "ERROR: OpenWrt mac80211 Build/InstallDev did not stage backport/autoconf.h"

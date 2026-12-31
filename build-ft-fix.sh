@@ -12,7 +12,7 @@ for f in "$D"/patches/*-"$PATCH"; do
     [ -e "$f" ] || continue
     if git -C "$D" ls-files --error-unmatch "$f" >/dev/null 2>&1; then
         echo "SDK already includes the patch: $(basename "$f")"
-        exit 0
+        exit 1
     fi
     rm -f "$f"
 done
@@ -30,11 +30,10 @@ NAME=9999-pr26652-$PATCH
 wget -q -O "/tmp/$NAME" "$URL"
 echo "Using patch: ${URL##*/}"
 
-# Keep the SDK's prebuilt toolchain/runtime package selections intact.
-# The previous script deleted every CONFIG_PACKAGE_* tristate, including
-# libc/libgcc selections, which caused the SDK to attempt rebuilding its toolchain.
-sed -i -e '/^CONFIG_ALL=/d' -e '/^CONFIG_ALL_NONSHARED=/d' -e '/^CONFIG_ALL_KMODS=/d' \
-    -e "/^CONFIG_PACKAGE_$VARIANT=/d" .config
+# Generate the SDK's initial configuration before editing it.
+# Preserve all SDK toolchain/runtime selections; change only wpad-mbedtls.
+make defconfig >/dev/null
+sed -i "/^CONFIG_PACKAGE_$VARIANT=/d" .config
 echo "CONFIG_PACKAGE_$VARIANT=m" >> .config
 make defconfig >/dev/null
 

@@ -54,7 +54,7 @@ echo "=== Preparing matching mac80211 backports source ==="
 make package/kernel/mac80211/download
 make package/kernel/mac80211/prepare
 
-BACKPORTS_DIR="$(find build_dir -type d -name 'backports-6.18.67' -print -quit)"
+BACKPORTS_DIR="$(find build_dir -type d -name 'backports-*' -print -quit)"
 [ -n "$BACKPORTS_DIR" ] || {
     echo "ERROR: prepared mac80211 backports source directory was not found"
     exit 1
@@ -81,6 +81,7 @@ MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/back
     exit 1
 }
 echo "=== mac80211 headers staged without compiling kernel modules ==="
+echo "Prepared source: $BACKPORTS_DIR"
 echo "$MAC80211_HEADERS"
 
 for package in \

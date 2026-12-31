@@ -61,8 +61,10 @@ make defconfig >/dev/null
 # Prevent mac80211/cfg80211 kernel-module compilation in this helper step.
 # Their Build/InstallDev headers are exported by the package recipe independently
 # of the kernel-module selection; keep both unset before invoking defconfig.
-sed -i '/^CONFIG_PACKAGE_kmod-cfg80211=/d; /^CONFIG_PACKAGE_kmod-mac80211=/d' .config
-printf '%s\n' 'CONFIG_PACKAGE_kmod-cfg80211=n' 'CONFIG_PACKAGE_kmod-mac80211=n' >> .config
+# The SDK enables every kernel module by default in ALL_KMODS mode.
+# Disable that mode first; otherwise defconfig reselects cfg80211/mac80211.
+sed -i '/^CONFIG_ALL_KMODS=/d; /^CONFIG_PACKAGE_kmod-cfg80211=/d; /^CONFIG_PACKAGE_kmod-mac80211=/d' .config
+printf '%s\n' 'CONFIG_ALL_KMODS=n' 'CONFIG_PACKAGE_kmod-cfg80211=n' 'CONFIG_PACKAGE_kmod-mac80211=n' >> .config
 make defconfig >/dev/null
 
 if grep -Eq '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=[ym]$' .config; then
@@ -74,54 +76,6 @@ fi
 echo "=== Generating mac80211 backports development headers (without kernel modules) ==="
 make package/kernel/mac80211/download
 make package/kernel/mac80211/compile V=s
-MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
-[ -n "$MAC80211_HEADERS" ] || {
-    echo "ERROR: OpenWrt mac80211 Build/InstallDev did not stage backport/autoconf.h"
-    echo "=== Available backport autoconf headers ==="
-    find staging_dir -iname '*autoconf.h' -print | head -50
-    exit 1
-}
-echo "=== OpenWrt mac80211 development headers staged ==="
-echo "$MAC80211_HEADERS"
-
-for package in \
-  kmod-mt76-core \
-  kmod-mt76-connac \
-  kmod-mt7915e \
-  kmod-mt7981-firmware
-do
-  sed -i "/^CONFIG_PACKAGE_${package}=/d" .config
-  echo "CONFIG_PACKAGE_${package}=m" >> .config
-done
-make defconfig >/dev/null
-
-echo "=== Selected target packages ==="
-grep -E '^CONFIG_PACKAGE_kmod-(mt76-core|mt76-connac|mt7915e|mt7981-firmware)=' .config
-
-make "$PKG_DIR/clean"
-make "$PKG_DIR/compile" -j"$(nproc)" V=s
-
-echo "=== Built MT7981 packages ==="
-find bin/packages -type f \( \
-  -name 'kmod-mt76-core-*.apk' -o \
-  -name 'kmod-mt76-connac-*.apk' -o \
-  -name 'kmod-mt7915e-*.apk' -o \
-  -name 'kmod-mt7981-firmware-*.apk' \
-\) -print
-
-for package in mt76-core mt76-connac mt7915e mt7981-firmware; do
-  find bin/packages -type f -name "kmod-${package}-*.apk" -print -quit | grep -q .
-done
- .config; then
-    echo "ERROR: cfg80211/mac80211 kernel modules remain selected after defconfig"
-    grep -E '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=' .config
-    exit 1
-fi
-
-echo "=== Generating mac80211 backports development headers (without kernel modules) ==="
-make package/kernel/mac80211/download
-make package/kernel/mac80211/compile V=s
-
 MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
 [ -n "$MAC80211_HEADERS" ] || {
     echo "ERROR: OpenWrt mac80211 Build/InstallDev did not stage backport/autoconf.h"

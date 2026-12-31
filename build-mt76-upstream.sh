@@ -3,6 +3,23 @@
 # OpenWrt 25.12.7 Filogic SDK/kernel ABI used by the Cudy WR3000S.
 set -eu
 
+# Restore the complete matching OpenWrt 25.12 mac80211 package directory.
+# The SDK omits this source recipe, but MT76 needs its Build/InstallDev headers.
+MAC80211_DIR="package/kernel/mac80211"
+if [ ! -f "$MAC80211_DIR/Makefile" ] || [ ! -d "$MAC80211_DIR/patches" ]; then
+    echo "=== Restoring OpenWrt 25.12 mac80211 package recipe and patches ==="
+    command -v git >/dev/null 2>&1 || {
+        echo "ERROR: git is required to restore the mac80211 package directory"
+        exit 1
+    }
+    rm -rf /tmp/openwrt-mac80211
+    git clone --depth 1 --filter=blob:none --sparse --branch openwrt-25.12 \
+      https://github.com/openwrt/openwrt.git /tmp/openwrt-mac80211
+    git -C /tmp/openwrt-mac80211 sparse-checkout set package/kernel/mac80211
+    mkdir -p package/kernel
+    cp -a /tmp/openwrt-mac80211/package/kernel/mac80211 "$MAC80211_DIR"
+fi
+
 PKG_DIR="package/kernel/mt76"
 mkdir -p "$PKG_DIR"
 
@@ -31,6 +48,27 @@ echo "=== MT76 source selected ==="
 grep -E '^PKG_(RELEASE|SOURCE_DATE|SOURCE_VERSION|MIRROR_HASH):=' "$PKG_DIR/Makefile"
 
 make defconfig >/dev/null
+# Build matching mac80211 backports first. This generates the headers required
+# by the MT76 recipe and makes kmod-mac80211 available in the package graph.
+for package in kmod-cfg80211 kmod-mac80211; do
+  sed -i "/^CONFIG_PACKAGE_${package}=/d" .config
+  echo "CONFIG_PACKAGE_${package}=m" >> .config
+done
+make defconfig >/dev/null
+
+echo "=== Selected mac80211 prerequisite packages ==="
+grep -E '^CONFIG_PACKAGE_kmod-(cfg80211|mac80211)=' .config
+make package/kernel/mac80211/download
+make package/kernel/mac80211/compile -j"$(nproc)" V=s
+
+MAC80211_HEADERS="$(find staging_dir -path '*/usr/include/mac80211-backport/backport/autoconf.h' -print -quit)"
+[ -n "$MAC80211_HEADERS" ] || {
+    echo "ERROR: mac80211 backports headers were not staged"
+    exit 1
+}
+echo "=== mac80211 headers ready ==="
+echo "$MAC80211_HEADERS"
+
 for package in \
   kmod-mt76-core \
   kmod-mt76-connac \

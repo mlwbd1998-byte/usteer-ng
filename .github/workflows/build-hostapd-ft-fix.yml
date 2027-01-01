@@ -1,0 +1,43 @@
+name: Build patched hostapd FT package
+
+on:
+  push:
+    branches:
+      - build/hostapd-ft-ptk-25.12.7
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out build scripts
+        uses: actions/checkout@v4
+
+      - name: Prepare output directory
+        run: |
+          mkdir -p bin
+          chmod 777 bin
+
+      - name: Build wpad-mbedtls for OpenWrt 25.12.7
+        shell: bash
+        run: |
+          set -o pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/work \
+            -v "$GITHUB_WORKSPACE/bin":/builder/bin \
+            -e VARIANT=wpad-mbedtls \
+            openwrt/sdk:mediatek-filogic-25.12.7 \
+            sh /work/build/hostapd-ft-fix/build-ft-fix.sh 2>&1 | tee hostapd-build.log
+
+      - name: Upload patched package and build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: cudy-wr3000s-v1-wpad-mbedtls-ft-fix
+          path: |
+            bin/packages/**/*.apk
+            hostapd-build.log
+          if-no-files-found: error
+          retention-days: 14

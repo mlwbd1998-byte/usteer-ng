@@ -201,7 +201,8 @@ usteer_handle_bss_tm_response(struct usteer_local_node *ln, struct blob_attr *ms
 }
 
 static int
-usteer_local_node_handle_beacon_report(struct blob_attr *msg)
+usteer_local_node_handle_beacon_report(struct usteer_local_node *ln,
+				       struct blob_attr *msg)
 {
 	enum {
 		BR_ADDRESS,
@@ -218,8 +219,11 @@ usteer_local_node_handle_beacon_report(struct blob_attr *msg)
 	};
 	struct blob_attr *tb[__BR_MAX];
 	struct usteer_node *node;
-	uint8_t *addr;
+	struct usteer_measurement_report *report;
+	struct sta_info *si;
 	struct sta *sta;
+	uint8_t *addr;
+	bool create;
 
 	blobmsg_parse(policy, __BR_MAX, tb, blob_data(msg), blob_len(msg));
 	if (!tb[BR_ADDRESS] || !tb[BR_BSSID] || !tb[BR_RCPI] || !tb[BR_RSNI])
@@ -241,10 +245,23 @@ usteer_local_node_handle_beacon_report(struct blob_attr *msg)
 	if (!node)
 		return 0;
 
-	usteer_measurement_report_add(sta, node,
-				      (uint8_t)blobmsg_get_u16(tb[BR_RCPI]),
-				      (uint8_t)blobmsg_get_u16(tb[BR_RSNI]),
-				      current_time);
+	report = usteer_measurement_report_add(sta, node,
+					       (uint8_t)blobmsg_get_u16(tb[BR_RCPI]),
+					       (uint8_t)blobmsg_get_u16(tb[BR_RSNI]),
+					       current_time);
+	if (!report || node == &ln->node)
+		return 0;
+
+	/*
+	 * Feed RRM beacon measurements into the station-node table used by
+	 * roaming candidate selection. Without this, reports are visible in
+	 * the measurements list but find_better_candidate() cannot use them.
+	 */
+	si = usteer_sta_info_get(sta, node, &create);
+	if (!si || si->connected == STA_CONNECTED)
+		return 0;
+
+	usteer_sta_info_update(si, usteer_measurement_get_rssi(report), true);
 	return 0;
 }
 
@@ -323,7 +340,7 @@ usteer_handle_event(struct ubus_context *ctx, struct ubus_object *obj,
 	} else if(!strcmp(method, "bss-transition-response")) {
 		return usteer_handle_bss_tm_response(ln, msg);
 	} else if(!strcmp(method, "beacon-report")) {
-		return usteer_local_node_handle_beacon_report(msg);
+		return usteer_local_node_handle_beacon_report(ln, msg);
 	} else if(!strcmp(method, "link-measurement-report")) {
 		return usteer_local_node_handle_link_measurement_report(ln, msg);
 	}

@@ -1,9 +1,6 @@
 name: Publish
 
 on:
-  push:
-    branches:
-      - development
   workflow_dispatch:
     inputs:
       openwrt_version:
@@ -42,7 +39,7 @@ jobs:
           override = os.environ.get("INPUT_OPENWRT_VERSION", "")
           if override:
               release_version = override
-              match = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?", override)
+              match = re.match(r"^(\\d+)\\.(\\d+)(?:\\.(\\d+))?", override)
               if match:
                   snapshot_version = f"{match.group(1)}.{match.group(2)}-SNAPSHOT"
               else:
@@ -50,7 +47,7 @@ jobs:
           else:
               release_info = fetch_json("https://api.github.com/repos/openwrt/openwrt/releases/latest")
               tag_name = release_info["tag_name"]
-              match = re.match(r"^v?(\d+)\.(\d+)(?:\.(\d+))?", tag_name)
+              match = re.match(r"^v?(\\d+)\\.(\\d+)(?:\\.(\\d+))?", tag_name)
               if not match:
                   raise SystemExit(f"Unable to parse OpenWrt release tag: {tag_name}")
               release_version = f"{match.group(1)}.{match.group(2)}" if match.group(3) is None else f"{match.group(1)}.{match.group(2)}.{match.group(3)}"
@@ -58,7 +55,7 @@ jobs:
 
           versions = [release_version, snapshot_version]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-              handle.write(f"versions={json.dumps(versions)}\n")
+              handle.write(f"versions={json.dumps(versions)}\\n")
 
           print(f"Resolved release={release_version} snapshot={snapshot_version}")
           PY
@@ -85,7 +82,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build
-        uses: ./.github/actions/openwrt-sdk
+        uses: cmangla/gh-action-sdk@pr-hash-fixup-option
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.version }}
           V: sc

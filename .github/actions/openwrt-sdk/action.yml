@@ -1,0 +1,61 @@
+name: "OpenWrt SDK (CDN fallback)"
+description: "Build OpenWrt packages using the official SDK container and the official CDN for SDK downloads"
+runs:
+  using: composite
+  steps:
+    - id: paths
+      shell: bash
+      run: |
+        echo "artifacts_dir=${ARTIFACTS_DIR:-$GITHUB_WORKSPACE}" >> "$GITHUB_OUTPUT"
+        echo "feed_dir=${FEED_DIR:-$GITHUB_WORKSPACE}" >> "$GITHUB_OUTPUT"
+
+    - shell: bash
+      run: sudo chown -R 1000:1000 "${{ steps.paths.outputs.artifacts_dir }}" "${{ steps.paths.outputs.feed_dir }}"
+
+    - name: Set up Docker QEMU
+      uses: docker/setup-qemu-action@v3
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build SDK container
+      uses: docker/build-push-action@v6
+      env:
+        DOCKER_BUILD_SUMMARY: false
+      with:
+        context: ${{ github.action_path }}
+        tags: usteer-ng-sdk
+        push: false
+        load: true
+        build-args: |
+          CONTAINER=ghcr.io/openwrt/sdk
+          ARCH=${{ env.ARCH }}
+          FILE_HOST=https://downloads.cdn.openwrt.org
+
+    - name: Run SDK build
+      shell: bash
+      run: |
+        docker run --rm \
+          --env BUILD_LOG \
+          --env EXTRA_FEEDS \
+          --env FEEDNAME \
+          --env IGNORE_ERRORS \
+          --env KEY_BUILD \
+          --env NO_DEFAULT_FEEDS \
+          --env NO_REFRESH_CHECK \
+          --env NO_SHFMT_CHECK \
+          --env PACKAGES \
+          --env INDEX \
+          --env V \
+          --env FIXUP \
+          -v "${{ steps.paths.outputs.artifacts_dir }}:/artifacts" \
+          -v "${{ steps.paths.outputs.feed_dir }}:/feed" \
+          usteer-ng-sdk
+
+    - if: always()
+      shell: bash
+      run: sudo chown -R --reference="${{ steps.paths.outputs.artifacts_dir }}/.." "${{ steps.paths.outputs.artifacts_dir }}"
+
+    - if: always()
+      shell: bash
+      run: sudo chown -R --reference="${{ steps.paths.outputs.feed_dir }}/.." "${{ steps.paths.outputs.feed_dir }}"

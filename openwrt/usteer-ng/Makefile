@@ -16,7 +16,6 @@ PKG_VERSION:=$(shell git -C $(PKG_GIT_REPO_ROOT) show -s --format=%cd --date=for
 PKG_SOURCE_URL:=https://github.com/NilsRo/usteer-ng.git
 PKG_SOURCE_PROTO:=git
 
-PKG_LATEST_TAG:=$(shell git ls-remote --tags --refs $(PKG_SOURCE_URL) | awk '{print $$2}' | sed 's|refs/tags/||' | sort -V | tail -n 1)
 
 # PKG_SOURCE_VERSION:=$(shell git ls-remote $(PKG_SOURCE_URL) refs/tags/$(PKG_LATEST_TAG) | awk '{print $$1}')
 
@@ -31,12 +30,9 @@ PKG_HASH:=skip
 PKG_SOURCE_HASH:=skip
 PKG_MIRROR_HASH:=skip
 
-$(info ===== usteer-ng version diagnostics =====)
 $(info PKG_SOURCE_URL='$(PKG_SOURCE_URL)')
-$(info PKG_LATEST_TAG='$(PKG_LATEST_TAG)')
 $(info PKG_SOURCE_VERSION='$(PKG_SOURCE_VERSION)')
 $(info PKG_VERSION='$(PKG_VERSION)')
-$(info ========================================)
 
 PKG_MAINTAINER:=Nils Hendrik Rottgardt <n.rottgardt@gmail.com>
 PKG_LICENSE:=GPL-2.0-only

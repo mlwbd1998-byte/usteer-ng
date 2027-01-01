@@ -1,6 +1,9 @@
 name: Publish
 
 on:
+  push:
+    branches:
+      - development
   workflow_dispatch:
     inputs:
       openwrt_version:

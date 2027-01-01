@@ -85,7 +85,7 @@ jobs:
           fetch-depth: 0
 
       - name: Build
-        uses: cmangla/gh-action-sdk@pr-hash-fixup-option
+        uses: ./.github/actions/openwrt-sdk
         env:
           ARCH: ${{ matrix.arch }}-${{ matrix.version }}
           V: sc
@@ -95,7 +95,7 @@ jobs:
       - name: List outputs
         run: |
           find bin/packages
-          
+
           # Renaming APK files to include architecture suffix
           # e.g., librespot_0.8.0-r1.apk -> librespot_0.8.0-r1_aarch64_cortex-a53.apk
           if ls bin/packages/${{ matrix.arch }}/action/*.apk 1> /dev/null 2>&1; then

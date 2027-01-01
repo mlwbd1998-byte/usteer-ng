@@ -1,6 +1,9 @@
 name: Publish
 
 on:
+  push:
+    branches:
+      - fix/rrm-report-candidate
   workflow_dispatch:
     inputs:
       openwrt_version:
@@ -88,8 +91,7 @@ jobs:
           V: sc
           PACKAGES: usteer-ng
           FIXUP: 1
-
-      - name: List outputs
+- name: List outputs
         run: |
           find bin/packages
           

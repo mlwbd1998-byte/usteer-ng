@@ -1,6 +1,9 @@
 name: Publish
 
 on:
+  push:
+    branches:
+      - fix/rrm-report-candidate
   workflow_dispatch:
     inputs:
       openwrt_version:

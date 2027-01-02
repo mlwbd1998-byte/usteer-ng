@@ -52,7 +52,7 @@ index 23f4f9ec86d0..2fa1ea64abda 100644
  		/*
  		 * The ASSOC test makes sure the driver is ready to
  		 * receive the key. When wpa_supplicant has roamed
-@@ -700,7 +708,11 @@
+@@ -701,6 +709,10 @@
 -		if (!sta || !test_sta_flag(sta, WLAN_STA_ASSOC)) {
 +		if (!sta || (!sta->sta.epp_peer &&
 +			     !test_sta_flag(sta, WLAN_STA_ASSOC) &&
@@ -65,7 +65,7 @@ index 23f4f9ec86d0..2fa1ea64abda 100644
 +			key->flags |= KEY_FLAG_DEFERRED_HW_UPLOAD;
  	}
  
- diff --git a/net/mac80211/key.c b/net/mac80211/key.c
+diff --git a/net/mac80211/key.c b/net/mac80211/key.c
 index f45e792abede..6f5673b57bed 100644
 --- a/net/mac80211/key.c
 +++ b/net/mac80211/key.c

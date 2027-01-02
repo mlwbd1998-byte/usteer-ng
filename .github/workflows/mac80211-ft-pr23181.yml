@@ -67,13 +67,19 @@ jobs:
         run: |
           set -euo pipefail
           cd openwrt
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
           make defconfig
           echo "CONFIG_TARGET_mediatek=y" >> .config
           echo "CONFIG_TARGET_mediatek_filogic=y" >> .config
           echo "CONFIG_PACKAGE_kmod-mac80211=m" >> .config
           make defconfig
+
+      - name: Build host tools and target toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt
+          make -j"$(nproc)" tools/install V=s 2>&1 | tee /tmp/tools-build.log
+          make -j"$(nproc)" toolchain/install V=s 2>&1 | tee /tmp/toolchain-build.log
 
       - name: Build mac80211 kernel package
         shell: bash
@@ -92,5 +98,7 @@ jobs:
             openwrt/bin/targets/mediatek/filogic/
             openwrt/bin/packages/
             /tmp/mac80211-build.log
+            /tmp/tools-build.log
+            /tmp/toolchain-build.log
           if-no-files-found: ignore
           retention-days: 14

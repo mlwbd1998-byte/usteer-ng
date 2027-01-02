@@ -81,6 +81,13 @@ jobs:
           make -j"$(nproc)" tools/install V=s 2>&1 | tee /tmp/tools-build.log
           make -j"$(nproc)" toolchain/install V=s 2>&1 | tee /tmp/toolchain-build.log
 
+      - name: Prepare target kernel configuration and sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt
+          make target/linux/prepare V=s 2>&1 | tee /tmp/kernel-prepare.log
+
       - name: Build mac80211 kernel package
         shell: bash
         run: |
@@ -100,5 +107,6 @@ jobs:
             /tmp/mac80211-build.log
             /tmp/tools-build.log
             /tmp/toolchain-build.log
+            /tmp/kernel-prepare.log
           if-no-files-found: ignore
           retention-days: 14

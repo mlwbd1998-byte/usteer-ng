@@ -70,8 +70,6 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           make defconfig
-          ./scripts/config -e TARGET_mediatek -e TARGET_mediatek_filogic -e PACKAGE_kmod-mac80211
-          make defconfig
           echo "CONFIG_TARGET_mediatek=y" >> .config
           echo "CONFIG_TARGET_mediatek_filogic=y" >> .config
           echo "CONFIG_PACKAGE_kmod-mac80211=m" >> .config

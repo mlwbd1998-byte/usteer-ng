@@ -1,0 +1,88 @@
+name: Validate and build PR23181 mac80211 FT fix
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'kernel-patches/openwrt-25.12/**'
+      - '.github/workflows/mac80211-ft-pr23181.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout OpenWrt 25.12.7
+        uses: actions/checkout@v4
+        with:
+          repository: openwrt/openwrt
+          ref: v25.12.7
+          path: openwrt
+          fetch-depth: 1
+
+      - name: Checkout FT patch
+        uses: actions/checkout@v4
+        with:
+          repository: mlwbd1998-byte/usteer-ng
+          ref: cudy-wr3000s-pr23181-kernel-patch
+          path: patch-repo
+          sparse-checkout: |
+            kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch
+
+      - name: Verify exact backports source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt
+          grep -E '^(PKG_VERSION|PKG_HASH):=' package/kernel/mac80211/Makefile
+          version="$(sed -n 's/^PKG_VERSION:=//p' package/kernel/mac80211/Makefile)"
+          hash="$(sed -n 's/^PKG_HASH:=//p' package/kernel/mac80211/Makefile)"
+          test "$version" = "6.18.67"
+          curl -fL "https://github.com/openwrt/backports/releases/download/backports-v${version}/backports-${version}.tar.zst" -o /tmp/backports.tar.zst
+          echo "${hash}  /tmp/backports.tar.zst" | sha256sum -c -
+          mkdir -p /tmp/backports
+          tar --zstd -xf /tmp/backports.tar.zst -C /tmp/backports
+          src="$(find /tmp/backports -type f -path '*/net/mac80211/cfg.c' -print -quit)"
+          test -n "$src"
+          root="${src%/net/mac80211/cfg.c}"
+          echo "Backports source root: $root"
+          cd "$root"
+          patch --batch --forward --dry-run -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"
+          patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"
+
+      - name: Configure Filogic target
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          make defconfig
+          ./scripts/config -e TARGET_mediatek -e TARGET_mediatek_filogic -e PACKAGE_kmod-mac80211
+          make defconfig
+          echo "CONFIG_TARGET_mediatek=y" >> .config
+          echo "CONFIG_TARGET_mediatek_filogic=y" >> .config
+          echo "CONFIG_PACKAGE_kmod-mac80211=m" >> .config
+          make defconfig
+
+      - name: Build mac80211 kernel package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd openwrt
+          make -j"$(nproc)" package/kernel/mac80211/compile V=s
+
+      - name: Upload build configuration and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr23181-mac80211-filogic-build
+          path: |
+            openwrt/.config
+            openwrt/bin/targets/mediatek/filogic/
+            openwrt/bin/packages/
+          if-no-files-found: ignore
+          retention-days: 14

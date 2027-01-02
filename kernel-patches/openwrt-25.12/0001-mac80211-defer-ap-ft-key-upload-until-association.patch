@@ -52,7 +52,7 @@ index 23f4f9ec86d0..2fa1ea64abda 100644
  		/*
  		 * The ASSOC test makes sure the driver is ready to
  		 * receive the key. When wpa_supplicant has roamed
-@@ -701,6 +709,10 @@
+@@ -701,5 +709,9 @@
 -		if (!sta || !test_sta_flag(sta, WLAN_STA_ASSOC)) {
 +		if (!sta || (!sta->sta.epp_peer &&
 +			     !test_sta_flag(sta, WLAN_STA_ASSOC) &&

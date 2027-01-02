@@ -49,6 +49,8 @@ jobs:
           test -n "$src"
           root="${src%/net/mac80211/cfg.c}"
           echo "Backports source root: $root"
+          echo "=== cfg.c source context ==="
+          sed -n "650,735p" "$root/net/mac80211/cfg.c"
           cd "$root"
           patch --batch --forward --dry-run -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"
           patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"

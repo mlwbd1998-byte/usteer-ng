@@ -53,6 +53,13 @@ jobs:
           patch --batch --forward --dry-run -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"
           patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch"
 
+      - name: Install PR23181 patch into OpenWrt package patch series
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p openwrt/package/kernel/mac80211/patches/subsys
+          cp patch-repo/kernel-patches/openwrt-25.12/0001-mac80211-defer-ap-ft-key-upload-until-association.patch openwrt/package/kernel/mac80211/patches/subsys/999-pr23181-ft-key-upload.patch
+
       - name: Configure Filogic target
         shell: bash
         run: |
@@ -73,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           cd openwrt
-          make -j"$(nproc)" package/kernel/mac80211/compile V=s
+          make -j"$(nproc)" package/kernel/mac80211/compile V=s 2>&1 | tee /tmp/mac80211-build.log
 
       - name: Upload build configuration and logs
         if: always()
@@ -84,5 +91,6 @@ jobs:
             openwrt/.config
             openwrt/bin/targets/mediatek/filogic/
             openwrt/bin/packages/
+            /tmp/mac80211-build.log
           if-no-files-found: ignore
           retention-days: 14
